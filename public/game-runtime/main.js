@@ -329,6 +329,7 @@ window.loadJscAndDecode = async function (url, callback) {
   window.__multi?.report('loading', '正在下载游戏脚本')
   const jscRes = await fetch(url, { cache: 'force-cache' })
   if (!jscRes.ok) throw new Error('游戏脚本下载失败：HTTP ' + jscRes.status)
+  window.__multi?.report('loading', '正在接收游戏脚本数据')
   const jscData = await jscRes.arrayBuffer()
   window.__multi?.report('loading', '正在解析游戏脚本')
   const uint8Data = new Uint8Array(jscData)

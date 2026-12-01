@@ -15,6 +15,7 @@ import {
   settings,
 } from "../public/game-runtime/core.js";
 import {
+  GAME_LEASE_TTL,
   claimGameLease,
   removeGameLease,
   renewGameLease,
@@ -64,8 +65,11 @@ test("leases reject duplicate identities and stale owners cannot renew or releas
   assert.equal(Object.keys(two).length, 2);
   assert.equal(renewGameLease(two, "a", "wrong", 20), null);
   assert.equal(removeGameLease(two, "a", "wrong"), two);
-  assert.equal(renewGameLease(two, "a", "owner-1", 20).a.expiresAt, 120020);
-  const next = claimGameLease(two, "a", "owner-3", "role:1", 120011);
+  assert.equal(
+    renewGameLease(two, "a", "owner-1", 20).a.expiresAt,
+    20 + GAME_LEASE_TTL,
+  );
+  const next = claimGameLease(two, "a", "owner-3", "role:1", GAME_LEASE_TTL + 11);
   assert.equal(removeGameLease(next, "a", "owner-1").a.owner, "owner-3");
 });
 

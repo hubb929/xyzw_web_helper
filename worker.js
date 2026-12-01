@@ -237,35 +237,25 @@ export async function handleGameResource(request, fetcher = fetch) {
       cleanup();
       return new Response(null, { headers: responseHeaders });
     }
-    const reader = upstream.body.getReader();
-    let bytes = 0;
-    const stream = new ReadableStream({
-      async pull(output) {
-        try {
-          const { value, done } = await reader.read();
-          if (done) {
-            cleanup();
-            output.close();
-            return;
-          }
-          bytes += value.byteLength;
-          if (bytes > 32 * 1024 * 1024) {
-            controller.abort();
-            await reader.cancel();
-            throw new Error("Game resource too large");
-          }
-          output.enqueue(value);
-        } catch (error) {
-          cleanup();
-          output.error(error);
-        }
-      },
-      async cancel() {
-        cleanup();
+    // Pass the upstream body through. Manual re-chunking + a hard 65s wall clock
+    // previously stalled multi-MB .jsc downloads on Cloudflare Pages.
+    clearTimeout(timeout);
+    const abortUpstream = () => {
+      try {
         controller.abort();
-        await reader.cancel();
-      },
-    });
+      } catch {
+        /* ignore */
+      }
+    };
+    request.signal.addEventListener("abort", abortUpstream, { once: true });
+    const stream = upstream.body.pipeThrough(
+      new TransformStream({
+        flush() {
+          cleanup();
+          request.signal.removeEventListener("abort", abortUpstream);
+        },
+      }),
+    );
     return new Response(stream, { headers: responseHeaders });
   } catch (error) {
     cleanup();

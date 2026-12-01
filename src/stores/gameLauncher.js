@@ -413,14 +413,20 @@ export const useGameLauncherStore = defineStore("gameLauncher", () => {
     }
   }
   function onVisibilityChange() {
-    if (document.visibilityState === "visible") heartbeat();
+    if (globalThis.document?.visibilityState === "visible") heartbeat();
   }
   const heartbeatTimer = setInterval(heartbeat, 30000);
-  window.addEventListener("message", handleMessage);
-  window.addEventListener("focus", heartbeat);
-  window.addEventListener("pageshow", heartbeat);
-  document.addEventListener("visibilitychange", onVisibilityChange);
-  window.addEventListener("pagehide", stopAll);
+  const canUseDom = typeof window !== "undefined";
+  if (canUseDom) {
+    window.addEventListener("message", handleMessage);
+    window.addEventListener("focus", heartbeat);
+    window.addEventListener("pageshow", heartbeat);
+    window.addEventListener("pagehide", stopAll);
+    globalThis.document?.addEventListener(
+      "visibilitychange",
+      onVisibilityChange,
+    );
+  }
   watch(
     gameReservations,
     () => {
@@ -445,11 +451,16 @@ export const useGameLauncherStore = defineStore("gameLauncher", () => {
   onScopeDispose(() => {
     stopAll();
     clearInterval(heartbeatTimer);
-    window.removeEventListener("message", handleMessage);
-    window.removeEventListener("focus", heartbeat);
-    window.removeEventListener("pageshow", heartbeat);
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-    window.removeEventListener("pagehide", stopAll);
+    if (canUseDom) {
+      window.removeEventListener("message", handleMessage);
+      window.removeEventListener("focus", heartbeat);
+      window.removeEventListener("pageshow", heartbeat);
+      window.removeEventListener("pagehide", stopAll);
+      globalThis.document?.removeEventListener(
+        "visibilitychange",
+        onVisibilityChange,
+      );
+    }
   });
 
   return {

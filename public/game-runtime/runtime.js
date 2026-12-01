@@ -199,31 +199,60 @@ window.WebSocket = class extends NativeWebSocket {
   }
 };
 
-// The parent fetches public resources through the current deployment; credentials stay in the frame.
+// Manifest/login APIs need the same-origin proxy (CORS). Large public CDN assets
+// (especially encrypted .jsc bundles) are fetched directly like the legacy shell —
+// routing multi-MB files through Cloudflare Workers often stalls for minutes.
+const PROXY_ONLY_HOSTS = new Set(["xxz-xyzw.hortorgames.com", "xyzw11001.baby"]);
+const DIRECT_CDN_HOSTS = new Set([
+  "xxz-xyzw-res.hortorgames.com",
+  "xxz-xyzw-alires.hortorgames.com",
+  "wxmini-resource.hortorgames.com",
+]);
 async function proxyFetch(input, options = {}, force = false) {
-  const request = new Request(input, options), target = new URL(request.url);
-  const hosts = [
-    "xxz-xyzw.hortorgames.com",
-    "xyzw11001.baby",
-    "xxz-xyzw-res.hortorgames.com",
-    "xxz-xyzw-alires.hortorgames.com",
-    "wxmini-resource.hortorgames.com",
-  ];
-  if (target.origin === location.origin || (!force && !hosts.includes(target.hostname))) return nativeFetch(request);
+  const request = new Request(input, options);
+  const target = new URL(request.url);
+  const method = request.method.toUpperCase();
+  const directCdn =
+    DIRECT_CDN_HOSTS.has(target.hostname) && ["GET", "HEAD"].includes(method);
+  // Same-origin, unknown hosts, and public CDN GET/HEAD → browser native fetch.
+  // force=true still proxies CDN (used only for controlled diagnostics).
+  if (
+    target.origin === location.origin ||
+    (directCdn && !force) ||
+    (!force && !PROXY_ONLY_HOSTS.has(target.hostname) && !DIRECT_CDN_HOSTS.has(target.hostname))
+  ) {
+    return nativeFetch(request);
+  }
   if (disposed || request.signal.aborted) throw new DOMException("Aborted", "AbortError");
-  const body = ["GET", "HEAD"].includes(request.method) ? null : await request.arrayBuffer();
+  const body = ["GET", "HEAD"].includes(method) ? null : await request.arrayBuffer();
   if (disposed || request.signal.aborted) throw new DOMException("Aborted", "AbortError");
   const requestId = createInstanceId();
   return new Promise((resolve, reject) => {
     const abort = () => {
-      post("proxy-abort", { requestId }); finish(); reject(new DOMException("Aborted", "AbortError"));
+      post("proxy-abort", { requestId });
+      finish();
+      reject(new DOMException("Aborted", "AbortError"));
     };
-    const timer = setTimeout(() => { abort(); }, 70000);
-    const finish = () => { clearTimeout(timer); requests.delete(requestId); request.signal.removeEventListener("abort", abort); };
+    const timer = setTimeout(abort, force ? 180000 : 70000);
+    const finish = () => {
+      clearTimeout(timer);
+      requests.delete(requestId);
+      request.signal.removeEventListener("abort", abort);
+    };
     requests.set(requestId, { resolve, reject, finish });
     request.signal.addEventListener("abort", abort, { once: true });
     if (request.signal.aborted) return abort();
-    post("proxy-request", { requestId, url: target.href, method: request.method, headers: Object.fromEntries(request.headers), body }, body ? [body] : []);
+    post(
+      "proxy-request",
+      {
+        requestId,
+        url: target.href,
+        method: request.method,
+        headers: Object.fromEntries(request.headers),
+        body,
+      },
+      body ? [body] : [],
+    );
   });
 }
 window.fetch = (input, options) => proxyFetch(input, options);
@@ -256,7 +285,7 @@ async function boot() {
     if (disposed) return;
     report("loading", src === "cocos2d-js-min.js" ? "正在加载游戏引擎" : "正在准备游戏启动脚本");
     await new Promise((resolve, reject) => {
-      const script = document.createElement("script"); script.src = src + "?v=20261028.1"; script.charset = "utf-8";
+      const script = document.createElement("script"); script.src = src + "?v=20261201.1"; script.charset = "utf-8";
       script.onload = resolve; script.onerror = () => reject(new Error("脚本加载失败：" + src));
       document.body.append(script);
     });
