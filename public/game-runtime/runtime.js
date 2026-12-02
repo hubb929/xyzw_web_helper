@@ -285,7 +285,7 @@ async function boot() {
     if (disposed) return;
     report("loading", src === "cocos2d-js-min.js" ? "正在加载游戏引擎" : "正在准备游戏启动脚本");
     await new Promise((resolve, reject) => {
-      const script = document.createElement("script"); script.src = src + "?v=20261201.1"; script.charset = "utf-8";
+      const script = document.createElement("script"); script.src = src + "?v=20261202.1"; script.charset = "utf-8";
       script.onload = resolve; script.onerror = () => reject(new Error("脚本加载失败：" + src));
       document.body.append(script);
     });
@@ -323,7 +323,9 @@ window.addEventListener("message", event => {
     }
   }
 });
-window.addEventListener("pagehide", dispose);
+// Do not dispose on pagehide/visibility changes. Mobile tab switches fire pagehide and
+// would close the game WebSocket, which the official client surfaces as "-5 canceled".
+// Cleanup is owned by the parent "dispose" message (Stop / 全部停止 / account removed).
 let lastActivity = -Infinity;
 for (const event of ["pointerdown", "keydown", "wheel"]) {
   window.addEventListener(event, () => {

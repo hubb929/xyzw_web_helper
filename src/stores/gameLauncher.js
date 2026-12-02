@@ -417,11 +417,16 @@ export const useGameLauncherStore = defineStore("gameLauncher", () => {
   }
   const heartbeatTimer = setInterval(heartbeat, 30000);
   const canUseDom = typeof window !== "undefined";
+  function onPageHide(event) {
+    // Tab backgrounding often uses bfcache (persisted=true). Only tear down on real unload
+    // so mobile tab/app switches do not cancel in-game WebSockets (-5 canceled).
+    if (!event?.persisted) stopAll();
+  }
   if (canUseDom) {
     window.addEventListener("message", handleMessage);
     window.addEventListener("focus", heartbeat);
     window.addEventListener("pageshow", heartbeat);
-    window.addEventListener("pagehide", stopAll);
+    window.addEventListener("pagehide", onPageHide);
     globalThis.document?.addEventListener(
       "visibilitychange",
       onVisibilityChange,
@@ -455,7 +460,7 @@ export const useGameLauncherStore = defineStore("gameLauncher", () => {
       window.removeEventListener("message", handleMessage);
       window.removeEventListener("focus", heartbeat);
       window.removeEventListener("pageshow", heartbeat);
-      window.removeEventListener("pagehide", stopAll);
+      window.removeEventListener("pagehide", onPageHide);
       globalThis.document?.removeEventListener(
         "visibilitychange",
         onVisibilityChange,
